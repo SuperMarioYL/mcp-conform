@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-09
+
+### Fixed
+- **explicit `--tool` verdicts** — `fail` is now reserved for the user's
+  explicit `--tool` request, so a server that advertises no tools at all fails
+  the requested call instead of reporting `skip` and exiting 0 (the CLI help and
+  the tools check both document "a missing tool is then a real fail"). In the
+  other direction, the implicit echo probe no longer hard-fails a conformant
+  server whose tool is named `echo` but takes different arguments: when the
+  harness cannot drive the round-trip its row is `skip` (with a hint to use
+  `--tool`/`--args`), matching the check's own documented intent that a
+  harness-driven failure is not a server non-conformance. A conformant server
+  that accepts the probe still reaches `pass`, and an explicit `--tool` that
+  exists still passes or fails on its real result.
+- **multi-challenge `WWW-Authenticate`** — the auth probe read the scheme from
+  the first token of the header but collected parameters across the whole value,
+  so a legal `WWW-Authenticate = 1#challenge` response (RFC 7235 §4.1) such as
+  `Basic realm="api", Bearer resource_metadata="..."` false-failed with
+  `scheme is "basic" (expected "Bearer")`. The header is now split into its
+  challenges (commas inside quoted values stay inside the value), each
+  challenge's params are parsed separately, and the Bearer challenge is
+  selected when present. A header with no Bearer challenge still fails and
+  names the first scheme, as before.
+- **usage errors exit 2 for `run` with no server command** — the variadic
+  server command was declared required, so commander rejected `mcp-conform run`
+  with `error: missing required argument 'server-cmd'` and **exit 1** — this
+  CLI's conformance-fail code — making the documented usage-error branch
+  (`error: no server command provided`, exit 2) unreachable except for an
+  explicit empty string. The argument is now optional so commander invokes the
+  action and the clean exit-2 message is used, matching the other flag-misuse
+  errors.
+
 ## [0.8.0] - 2026-11-02
 
 ### Fixed
@@ -262,7 +294,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bundled echo fixture server for a reproducible green-path demo.
 - Vitest suite covering the runner, spec checks, matrix roll-up, and badge output.
 
-[Unreleased]: https://github.com/SuperMarioYL/mcp-conform/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/SuperMarioYL/mcp-conform/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/SuperMarioYL/mcp-conform/releases/tag/v0.9.0
+[0.8.0]: https://github.com/SuperMarioYL/mcp-conform/releases/tag/v0.8.0
+[0.7.0]: https://github.com/SuperMarioYL/mcp-conform/releases/tag/v0.7.0
 [0.6.0]: https://github.com/SuperMarioYL/mcp-conform/releases/tag/v0.6.0
 [0.5.0]: https://github.com/SuperMarioYL/mcp-conform/releases/tag/v0.5.0
 [0.4.0]: https://github.com/SuperMarioYL/mcp-conform/releases/tag/v0.4.0

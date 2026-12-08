@@ -151,7 +151,7 @@ The report describes this harness’s protocol checks. The claude-code row is an
 
 Implemented: stdio handshake/tool checks, stable report rows, JSON/badge outputs and optional HTTP discovery probes. Deeper OAuth authorization and real client-specific compatibility coverage remain future work. See CHANGELOG.md for supported behavior changes.
 
-v0.8.0: follows every `tools/list` page via `nextCursor` before judging tool presence, falls back to the root well-known URL when a path-inserted 2xx body is not usable metadata, and reports unwritable `--report`/`--badge` paths and an invalid `--timeout` as clean exit-2 errors (see CHANGELOG.md).
+v0.9.0: an explicit `--tool` the server does not provide (including a server with no tools) is a real fail, an implicit probe that cannot drive a round-trip skips instead of failing the server, a multi-challenge `WWW-Authenticate` header selects the Bearer challenge, and `run` without a server command exits 2 (see CHANGELOG.md).
 
 ## License and contributions
 

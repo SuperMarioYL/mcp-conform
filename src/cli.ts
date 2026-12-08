@@ -29,7 +29,7 @@ program
   .command("run")
   .description("Spawn an MCP server over stdio and run the conformance suite.")
   .argument(
-    "<server-cmd...>",
+    "[server-cmd...]",
     'Command to launch the server, e.g. "node ./dist/fixtures/echo-server/server.js"'
   )
   .option("--json", "Print the conformance matrix as JSON instead of the table.")

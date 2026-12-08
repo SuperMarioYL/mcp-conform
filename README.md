@@ -151,7 +151,7 @@ node dist/cli.js run node dist/fixtures/echo-server/server.js --badge --report
 
 已实现 stdio 握手与工具检查、稳定报告行、JSON 和徽章输出，以及可选 HTTP 发现探测。更深入的 OAuth 授权和真实客户端兼容覆盖仍属后续方向。支持行为的变更见 CHANGELOG.md。
 
-v0.8.0：跟随 tools/list 的 nextCursor 走完所有分页再判定工具存在性，路径型 well-known 返回 2xx 但内容不可用时回退到根 URL，--report/--badge 写入失败与非法 --timeout 均以清晰的退出码 2 报错（详见 CHANGELOG.md）。
+v0.9.0：显式 --tool 指定的工具未提供（包括服务端没有任何工具）现在记为真实 fail；隐式探测无法驱动调用时改为 skip，不再误判服务端；WWW-Authenticate 含多个 challenge 时正确选择 Bearer；缺少启动命令时以退出码 2 报错（详见 CHANGELOG.md）。
 
 ## 许可与贡献
 

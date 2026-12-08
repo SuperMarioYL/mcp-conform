@@ -49,23 +49,99 @@ export interface OAuthProbeOptions {
   probeTimeoutMs?: number;
 }
 
-/** Parse a WWW-Authenticate Bearer challenge into its parameters. */
-export function parseWwwAuthenticate(header: string): {
+/** One `WWW-Authenticate` challenge: its scheme plus that challenge's params. */
+interface AuthChallenge {
   scheme: string;
   params: Record<string, string>;
-} {
-  const trimmed = header.trim();
-  const spaceIdx = trimmed.indexOf(" ");
-  const scheme = (spaceIdx === -1 ? trimmed : trimmed.slice(0, spaceIdx)).toLowerCase();
-  const rest = spaceIdx === -1 ? "" : trimmed.slice(spaceIdx + 1);
+}
+
+/**
+ * Split a `WWW-Authenticate` header into its top-level comma-separated tokens,
+ * keeping commas that sit inside a quoted value in that value (RFC 7235 allows
+ * a quoted auth-param value to contain commas).
+ */
+function splitChallengeTokens(header: string): string[] {
+  const tokens: string[] = [];
+  let current = "";
+  let inQuotes = false;
+  let escaped = false;
+  for (const ch of header) {
+    if (escaped) {
+      current += ch;
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\" && inQuotes) {
+      current += ch;
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') inQuotes = !inQuotes;
+    if (ch === "," && !inQuotes) {
+      tokens.push(current);
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  tokens.push(current);
+  return tokens.map((t) => t.trim()).filter((t) => t.length > 0);
+}
+
+/** Parse the auth-params (`key="value"` / `key=value`) of one challenge. */
+function parseAuthParams(text: string): Record<string, string> {
   const params: Record<string, string> = {};
   // Match key="value" or key=value pairs.
   const re = /([a-zA-Z0-9_-]+)\s*=\s*("([^"]*)"|[^,\s]+)/g;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(rest)) !== null) {
+  while ((m = re.exec(text)) !== null) {
     params[m[1]!.toLowerCase()] = m[3] !== undefined ? m[3] : m[2]!;
   }
-  return { scheme, params };
+  return params;
+}
+
+/**
+ * Parse a `WWW-Authenticate` header into every challenge it carries.
+ *
+ * RFC 7235 §4.1 defines the field as `WWW-Authenticate = 1#challenge`, so a
+ * 401 may legally list several schemes (`Basic realm="api", Bearer
+ * resource_metadata="..."`). Each challenge owns only its own auth-params; a
+ * parameter token after the first one belongs to the challenge it follows.
+ */
+function parseChallenges(header: string): AuthChallenge[] {
+  const challenges: AuthChallenge[] = [];
+  for (const token of splitChallengeTokens(header)) {
+    // A bare scheme (`Bearer`) or a scheme followed by its first param(s)
+    // (`Bearer realm="x" ...`). A token that starts with `key=` is a param.
+    const schemeMatch = /^([A-Za-z][A-Za-z0-9_-]*)(?:\s+([\s\S]*))?$/.exec(token);
+    if (schemeMatch) {
+      challenges.push({
+        scheme: schemeMatch[1]!,
+        params: schemeMatch[2] ? parseAuthParams(schemeMatch[2]) : {},
+      });
+      continue;
+    }
+    const current = challenges[challenges.length - 1];
+    if (current) Object.assign(current.params, parseAuthParams(token));
+  }
+  return challenges;
+}
+
+/**
+ * Parse a WWW-Authenticate header and return the Bearer challenge when the
+ * header lists one (RFC 9728 §5.1 grades the Bearer challenge), falling back to
+ * the first challenge otherwise. Reading only the first scheme would false-fail
+ * a legal `Basic realm="...", Bearer resource_metadata="..."` 401.
+ */
+export function parseWwwAuthenticate(header: string): {
+  scheme: string;
+  params: Record<string, string>;
+} {
+  const challenges = parseChallenges(header);
+  const chosen =
+    challenges.find((c) => c.scheme.toLowerCase() === "bearer") ?? challenges[0];
+  if (!chosen) return { scheme: "", params: {} };
+  return { scheme: chosen.scheme.toLowerCase(), params: chosen.params };
 }
 
 /** True iff s is a parseable absolute http(s) URL. RFC 9728 `resource` and

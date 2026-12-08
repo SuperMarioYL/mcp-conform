@@ -149,13 +149,20 @@ export async function checkTools(
   }
 
   // --- tools/call round-trip ---
+  // A user-named tool (--tool) is an explicit request, so a server that
+  // advertises no tools at all cannot satisfy it: that is the same real fail as
+  // naming a tool the (non-empty) list does not contain below. The implicit
+  // echo probe has nothing to call, so it stays a skip.
+  const explicit = callArg.explicit === true;
   if (tools.length === 0) {
     results.push(
       row(
         client,
         "tools.call_roundtrip",
-        "skip",
-        "skipped: server advertises no tools to call"
+        explicit ? "fail" : "skip",
+        explicit
+          ? `tools/call "${callArg.toolName}" failed: tool is not advertised by the server (tools/list returned no tools)`
+          : "skipped: server advertises no tools to call"
       )
     );
     return results;
@@ -171,15 +178,20 @@ export async function checkTools(
   // echo fixture's {message}) onto an unrelated tool — that would false-fail
   // any conformant server whose first tool needs different args (e.g. a URL).
   // Instead we derive a minimal valid arguments object from the fallback
-  // tool's OWN inputSchema required fields. And if even that synthesized call
-  // does not pass, we record `skip` rather than `fail`: the failure stems from
-  // the harness being unable to drive a real round-trip, NOT from the server
-  // being non-conformant. A conformant server that accepts the synthesized
-  // args still reaches `pass`.
+  // tool's OWN inputSchema required fields.
+  //
+  // The verdict follows the same split: `fail` is reserved for an EXPLICIT
+  // user request that the server cannot satisfy; any failure of the implicit
+  // harness probe (echo default, or the server's first tool with synthesized
+  // args) is `skip`, because it stems from the harness being unable to drive a
+  // real round-trip, NOT from the server being non-conformant. This covers
+  // both a tool that is not advertised at all and a same-named tool whose
+  // schema does not accept the harness's guessed args. A conformant server
+  // that accepts the probe args still reaches `pass`.
   const requestedTool = callArg.toolName
     ? tools.find((t) => t.name === callArg.toolName)
     : undefined;
-  if (callArg.toolName && !requestedTool && callArg.explicit) {
+  if (callArg.toolName && !requestedTool && explicit) {
     results.push(
       row(
         client,
@@ -197,6 +209,8 @@ export async function checkTools(
   const args = isFallback
     ? deriveMinimalArgs(targetTool.inputSchema)
     : callArg.args ?? {};
+  /** Detail suffix for a skip caused by the harness probe, not the server. */
+  const probeHint = "(harness probe: use --tool/--args to drive an explicit round-trip)";
 
   try {
     const callResult = await mcpClient.callTool(
@@ -212,18 +226,18 @@ export async function checkTools(
         row(
           client,
           "tools.call_roundtrip",
-          isFallback ? "skip" : "fail",
-          isFallback ? `${detail} (harness fallback: use --tool/--args to drive an explicit round-trip)` : detail
+          explicit ? "fail" : "skip",
+          explicit ? detail : `${detail} ${probeHint}`
         )
       );
     } else if ((callResult as { isError?: boolean }).isError) {
-      const detail = `tools/call "${target}" responded with isError=true${isFallback ? " using harness-synthesized args" : ""}`;
+      const detail = `tools/call "${target}" responded with isError=true`;
       results.push(
         row(
           client,
           "tools.call_roundtrip",
-          isFallback ? "skip" : "fail",
-          isFallback ? `${detail} (harness fallback: use --tool/--args to drive an explicit round-trip)` : detail
+          explicit ? "fail" : "skip",
+          explicit ? detail : `${detail} ${probeHint}`
         )
       );
     } else {
@@ -242,8 +256,8 @@ export async function checkTools(
       row(
         client,
         "tools.call_roundtrip",
-        isFallback ? "skip" : "fail",
-        isFallback ? `${detail} (harness fallback: use --tool/--args to drive an explicit round-trip)` : detail
+        explicit ? "fail" : "skip",
+        explicit ? detail : `${detail} ${probeHint}`
       )
     );
   }
